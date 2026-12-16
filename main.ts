@@ -105,8 +105,10 @@ export default class JohnnyDecimalPlugin extends Plugin {
         this.registerDomEvent(activeDocument, 'click', (evt: MouseEvent) => {
             if (this.settings.replaceNativeNewFolder) {
                 const target = evt.target as HTMLElement;
-                const btn = target.closest('.nav-action-button[aria-label="New folder"]');
-                if (btn) {
+                // Match the icon, not the label: the label is translated. The Bookmarks
+                // view uses the same icon, so stay inside the file explorer.
+                const btn = target.closest('.workspace-leaf-content[data-type="file-explorer"] .nav-action-button');
+                if (btn?.querySelector('.lucide-folder-plus')) {
                     evt.preventDefault();
                     evt.stopPropagation();
                     new JDItemModal(this.app, this).open();
