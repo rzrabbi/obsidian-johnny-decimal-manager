@@ -13,10 +13,30 @@ test('parseJD reads areas, categories and items', () => {
 
 test('next number in a category follows the highest item', () => {
     const root = makeTree(['10-19 Finance/11 Tax/11.01 A.md', '10-19 Finance/11 Tax/11.04 B/']);
-    assert.equal(getNextAvailableJD(find(root, '10-19 Finance/11 Tax')), '11.05');
+    assert.equal(getNextAvailableJD(find(root, '10-19 Finance/11 Tax'), root), '11.05');
 });
 
 test('next number in a full area is null', () => {
     const root = makeTree(['10-19 Finance/19 Last/']);
-    assert.equal(getNextAvailableJD(find(root, '10-19 Finance')), null);
+    assert.equal(getNextAvailableJD(find(root, '10-19 Finance'), root), null);
+});
+
+test('next area on the root starts at 10-19', () => {
+    const root = makeTree([]);
+    assert.equal(getNextAvailableJD(root, root), '10-19');
+});
+
+test('next area follows the highest area', () => {
+    const root = makeTree(['10-19 A/', '20-29 B/']);
+    assert.equal(getNextAvailableJD(root, root), '30-39');
+});
+
+test('next area is null when 90-99 is taken', () => {
+    const root = makeTree(['90-99 Z/']);
+    assert.equal(getNextAvailableJD(root, root), null);
+});
+
+test('the management category suggests items, not categories', () => {
+    const root = makeTree(['10-19 Finance/10 Management/10.01 A.md']);
+    assert.equal(getNextAvailableJD(find(root, '10-19 Finance/10 Management'), root), '10.02');
 });

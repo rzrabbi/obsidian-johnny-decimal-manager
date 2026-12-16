@@ -1,4 +1,5 @@
 import { App, TFolder, TAbstractFile, normalizePath } from "obsidian";
+import { getJDLevel } from "./jdroot";
 
 export interface ParsedJD {
     type: 'area' | 'category' | 'item';
@@ -141,15 +142,29 @@ export function extractJDPrefix(folderName: string): string | null {
     return null;
 }
 
-export function getNextAvailableJD(folder: TFolder): string | null {
+function getNextAreaPrefix(root: TFolder): string | null {
+    let maxBase = 0;
+    for (const child of root.children) {
+        if (!(child instanceof TFolder)) continue;
+        const prefix = extractJDPrefix(child.name);
+        const parsed = prefix ? parseJD(prefix) : null;
+        if (parsed?.type === 'area' && parsed.logicalAreaBase > maxBase) {
+            maxBase = parsed.logicalAreaBase;
+        }
+    }
+    return maxBase < 90 ? getAreaPrefix(maxBase + 10) : null;
+}
+
+export function getNextAvailableJD(folder: TFolder, root: TFolder): string | null {
+    const level = getJDLevel(folder, root);
+    if (!level) return null;
+    if (level === 'root') return getNextAreaPrefix(root);
+
     const prefix = extractJDPrefix(folder.name);
-    if (!prefix) return null;
-    
-    const parsedFolder = parseJD(prefix);
+    const parsedFolder = prefix ? parseJD(prefix) : null;
     if (!parsedFolder) return null;
 
-    const isRoot = folder.parent?.isRoot();
-    if (parsedFolder.type === 'area' && !isRoot) {
+    if (level === 'category') {
         parsedFolder.type = 'category';
         parsedFolder.categoryPrefix = prefix;
     }

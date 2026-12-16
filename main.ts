@@ -1,6 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting, TFolder, Notice, setIcon } from "obsidian";
 import { FolderSuggest } from "./foldersuggest";
-import { normalizeRootPath, updateRootOnRename } from "./jdroot";
+import { getJDLevel, normalizeRootPath, updateRootOnRename } from "./jdroot";
 import { JDItemModal } from "./modals";
 import { getNextAvailableJD } from "./utils";
 
@@ -67,17 +67,23 @@ export default class JohnnyDecimalPlugin extends Plugin {
         // 4. File context menu (right click)
         this.registerEvent(
             this.app.workspace.on("file-menu", (menu, file) => {
-                if (file instanceof TFolder) {
-                    menu.addItem((item) => {
-                        item
-                            .setTitle("Create jd item inside")
-                            .setIcon("folder-plus")
-                            .onClick(() => {
-                                const nextJd = getNextAvailableJD(file);
-                                new JDItemModal(this.app, this, nextJd || "").open();
-                            });
-                    });
-                }
+                if (!(file instanceof TFolder)) return;
+                const jdRoot = this.getJDRoot();
+                if (!jdRoot || !getJDLevel(file, jdRoot)) return;
+
+                menu.addItem((item) => {
+                    item
+                        .setTitle("Create jd item inside")
+                        .setIcon("folder-plus")
+                        .onClick(() => {
+                            const nextJd = getNextAvailableJD(file, jdRoot);
+                            if (!nextJd) {
+                                new Notice("No free numbers left in this folder.");
+                                return;
+                            }
+                            new JDItemModal(this.app, this, nextJd).open();
+                        });
+                });
             })
         );
 
