@@ -47,6 +47,12 @@ export function parseJD(jdId: string): ParsedJD | null {
     return null;
 }
 
+/** Areas and categories are always folders; only an item can be a file. */
+export function isFolderOnly(jdId: string): boolean {
+    const parsed = parseJD(jdId);
+    return parsed !== null && parsed.type !== 'item';
+}
+
 export function getAreaPrefix(logicalAreaBase: number): string {
     const start = logicalAreaBase.toString().padStart(2, '0');
     const end = (logicalAreaBase + 9).toString().padStart(2, '0');

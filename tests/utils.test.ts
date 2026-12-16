@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getNextAvailableJD, parseJD } from "../utils";
+import { getNextAvailableJD, isFolderOnly, parseJD } from "../utils";
 import { find, makeTree } from "./obsidian-stub";
 
 test('parseJD reads areas, categories and items', () => {
@@ -39,4 +39,9 @@ test('next area is null when 90-99 is taken', () => {
 test('the management category suggests items, not categories', () => {
     const root = makeTree(['10-19 Finance/10 Management/10.01 A.md']);
     assert.equal(getNextAvailableJD(find(root, '10-19 Finance/10 Management'), root), '10.02');
+});
+
+test('areas and categories can only be folders', () => {
+    for (const id of ['10-19', '10', '11']) assert.equal(isFolderOnly(id), true, id);
+    for (const id of ['11.01', '', 'abc']) assert.equal(isFolderOnly(id), false, id);
 });
