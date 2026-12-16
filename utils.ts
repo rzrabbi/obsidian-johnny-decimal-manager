@@ -70,8 +70,7 @@ export function validateVaultName(name: string): string {
     return cleaned;
 }
 
-export function findAreaFolder(app: App, areaPrefix: string): TFolder | null {
-    const root = app.vault.getRoot();
+export function findAreaFolder(root: TFolder, areaPrefix: string): TFolder | null {
     const baseStr = areaPrefix.substring(0, 2); // e.g., "10"
     
     for (const folder of root.children) {

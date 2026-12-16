@@ -110,9 +110,13 @@ export class JDItemModal extends Modal {
             return;
         }
 
-        const vaultRoot = this.app.vault.getRoot();
+        const jdRoot = this.plugin.getJDRoot();
+        if (!jdRoot) {
+            showError(this.plugin.missingRootMessage());
+            return;
+        }
         const areaPrefixRange = getAreaPrefix(parsed.logicalAreaBase);
-        let existingAreaFolder = findAreaFolder(this.app, areaPrefixRange) ?? undefined;
+        let existingAreaFolder = findAreaFolder(jdRoot, areaPrefixRange) ?? undefined;
 
         if (parsed.type === 'area' && /^\d0$/.test(this.jdId.trim()) && existingAreaFolder) {
             parsed = {
@@ -128,7 +132,7 @@ export class JDItemModal extends Modal {
                 showError("Conflict error: this area folder already exists in the vault.");
                 return;
             }
-            await createJDItem(this.app, vaultRoot, areaPrefixRange, this.itemName, 'folder');
+            await createJDItem(this.app, jdRoot, areaPrefixRange, this.itemName, 'folder');
             new Notice(`Created area: ${areaPrefixRange} ${this.itemName}`);
             this.close();
             return;
@@ -278,7 +282,8 @@ export class MissingParentsModal extends Modal {
     }
 
     async createAll() {
-        const root = this.app.vault.getRoot();
+        const root = this.plugin.getJDRoot();
+        if (!root) throw new Error(this.plugin.missingRootMessage());
         let currentArea = this.existingAreaFolder;
         
         if (this.missingArea) {

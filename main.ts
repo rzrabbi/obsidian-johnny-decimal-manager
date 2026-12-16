@@ -1,4 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting, TFolder, Notice, setIcon } from "obsidian";
+import { FolderSuggest } from "./foldersuggest";
+import { normalizeRootPath, updateRootOnRename } from "./jdroot";
 import { JDItemModal } from "./modals";
 import { getNextAvailableJD } from "./utils";
 
@@ -7,13 +9,15 @@ export interface JDSettings {
     areaNamingStyle: 'range' | 'single';
     showRibbonIcons: boolean;
     replaceNativeNewFolder: boolean;
+    jdRootPath: string;
 }
 
 const DEFAULT_SETTINGS: JDSettings = {
     cleanViewEnabled: true,
     areaNamingStyle: 'range',
     showRibbonIcons: true,
-    replaceNativeNewFolder: false
+    replaceNativeNewFolder: false,
+    jdRootPath: ''
 };
 
 export default class JohnnyDecimalPlugin extends Plugin {
@@ -77,6 +81,18 @@ export default class JohnnyDecimalPlugin extends Plugin {
             })
         );
 
+        // Keep the JD root setting pointing at the same folder when it moves.
+        this.registerEvent(
+            this.app.vault.on("rename", async (file, oldPath) => {
+                if (!(file instanceof TFolder)) return;
+                const rootPath = updateRootOnRename(this.settings.jdRootPath, oldPath, file.path);
+                if (rootPath !== this.settings.jdRootPath) {
+                    this.settings.jdRootPath = rootPath;
+                    await this.saveSettings();
+                }
+            })
+        );
+
         // 5. Native "New folder" hijack
         this.registerDomEvent(activeDocument, 'click', (evt: MouseEvent) => {
             if (this.settings.replaceNativeNewFolder) {
@@ -100,6 +116,17 @@ export default class JohnnyDecimalPlugin extends Plugin {
     onunload() {
         this.stopObserver();
         activeDocument.body.classList.remove("jd-clean-view-active");
+    }
+
+    /** The folder that holds the areas, or null if the configured folder is missing. */
+    getJDRoot(): TFolder | null {
+        if (!this.settings.jdRootPath) return this.app.vault.getRoot();
+        const folder = this.app.vault.getAbstractFileByPath(this.settings.jdRootPath);
+        return folder instanceof TFolder ? folder : null;
+    }
+
+    missingRootMessage(): string {
+        return `JD root folder not found: ${this.settings.jdRootPath}. Check the plugin settings.`;
     }
 
     async loadSettings() {
@@ -264,6 +291,27 @@ class JDSettingsTab extends PluginSettingTab {
         listEl.createEl("li", { text: "Area 10-19: finance" });
         listEl.createEl("li", { text: "Category 11: tax" });
         listEl.createEl("li", { text: "ID 11.01: tax returns 2024" });
+
+        const rootDesc = 'Folder that contains your areas. Leave empty to use the vault root.';
+        const rootSetting = new Setting(containerEl)
+            .setName('Root folder')
+            .setDesc(rootDesc)
+            .addSearch(search => {
+                new FolderSuggest(this.app, search.inputEl);
+                search
+                    .setValue(this.plugin.settings.jdRootPath)
+                    .onChange(async (value) => {
+                        const rootPath = normalizeRootPath(value);
+                        if (rootPath && !(this.app.vault.getAbstractFileByPath(rootPath) instanceof TFolder)) {
+                            const current = this.plugin.settings.jdRootPath || 'vault root';
+                            rootSetting.setDesc(`Folder not found. Still using: ${current}`);
+                            return;
+                        }
+                        rootSetting.setDesc(rootDesc);
+                        this.plugin.settings.jdRootPath = rootPath;
+                        await this.plugin.saveSettings();
+                    });
+            });
 
         new Setting(containerEl)
             .setName('Clean view')
