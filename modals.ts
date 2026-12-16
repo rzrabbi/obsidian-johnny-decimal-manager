@@ -1,5 +1,5 @@
-import { App, Modal, Setting, TFolder, Notice, setIcon } from "obsidian";
-import { parseJD, ParsedJD, createJDItem, getAreaPrefix, findAreaFolder, findCategoryFolder, findItem } from "./utils";
+import { App, Modal, Setting, TAbstractFile, TFile, TFolder, Notice, setIcon, ButtonComponent, DropdownComponent } from "obsidian";
+import { parseJD, ParsedJD, createJDItem, getAreaPrefix, findAreaFolder, findCategoryFolder, findItem, isFolderOnly, isSubmitKey } from "./utils";
 import type JohnnyDecimalPlugin from "./main";
 
 function showError(msg: string) {
@@ -8,12 +8,31 @@ function showError(msg: string) {
     new Notice(frag);
 }
 
+function submitOnEnter(input: HTMLInputElement, submit: () => Promise<void>) {
+    input.addEventListener('keydown', (evt: KeyboardEvent) => {
+        if (!isSubmitKey(evt)) return;
+        evt.preventDefault();
+        void submit();
+    });
+}
+
+function focusLater(input: HTMLInputElement) {
+    // After the modal has taken its own focus.
+    window.setTimeout(() => input.focus(), 0);
+}
+
+async function openIfNote(app: App, item: TAbstractFile | null) {
+    if (item instanceof TFile) await app.workspace.getLeaf(false).openFile(item);
+}
+
 export class JDItemModal extends Modal {
     plugin: JohnnyDecimalPlugin;
     jdId: string = "";
     itemName: string = "";
     itemType: 'folder' | 'file' = 'folder';
     private isCreating = false;
+    private createButton: ButtonComponent | null = null;
+    private typeDropdown: DropdownComponent | null = null;
 
     constructor(app: App, plugin: JohnnyDecimalPlugin, defaultJdId: string = "") {
         super(app);
@@ -29,13 +48,16 @@ export class JDItemModal extends Modal {
 
         new Setting(contentEl)
             .setName("Type")
-            .addDropdown(drop => drop
-                .addOption('folder', 'Folder')
-                .addOption('file', 'File')
-                .setValue(this.itemType)
-                .onChange(value => {
-                    this.itemType = value as 'folder' | 'file';
-                }));
+            .addDropdown(drop => {
+                this.typeDropdown = drop;
+                drop
+                    .addOption('folder', 'Folder')
+                    .addOption('file', 'File')
+                    .setValue(this.itemType)
+                    .onChange(value => {
+                        this.itemType = value as 'folder' | 'file';
+                    });
+            });
 
         const jdNameFrag = createFragment();
         jdNameFrag.appendText("JD number ");
@@ -47,12 +69,17 @@ export class JDItemModal extends Modal {
 
         new Setting(contentEl)
             .setName(jdNameFrag)
-            .addText(text => text
-                .setPlaceholder("Enter jd number")
-                .setValue(this.jdId)
-                .onChange(value => {
-                    this.jdId = value.trim();
-                }));
+            .addText(text => {
+                text
+                    .setPlaceholder("Enter jd number")
+                    .setValue(this.jdId)
+                    .onChange(value => {
+                        this.jdId = value.trim();
+                        this.updateTypeDropdown();
+                    });
+                submitOnEnter(text.inputEl, () => this.submit());
+                if (!this.jdId) focusLater(text.inputEl);
+            });
 
         const nameFrag = createFragment();
         nameFrag.appendText("Name ");
@@ -64,33 +91,49 @@ export class JDItemModal extends Modal {
 
         new Setting(contentEl)
             .setName(nameFrag)
-            .addText(text => text
-                .setPlaceholder("Enter name")
-                .onChange(value => {
-                    this.itemName = value.trim();
-                }));
+            .addText(text => {
+                text
+                    .setPlaceholder("Enter name")
+                    .onChange(value => {
+                        this.itemName = value.trim();
+                    });
+                submitOnEnter(text.inputEl, () => this.submit());
+                if (this.jdId) focusLater(text.inputEl);
+            });
 
         new Setting(contentEl)
             .addButton(btn => {
+                this.createButton = btn;
                 btn
                     .setButtonText("Create")
                     .setCta()
-                    .onClick(async () => {
-                        if (this.isCreating) return;
-
-                        this.isCreating = true;
-                        btn.setDisabled(true);
-
-                        try {
-                            await this.handleCreate();
-                        } catch (error) {
-                            showError(error instanceof Error ? error.message : "Failed to create JD item.");
-                        } finally {
-                            this.isCreating = false;
-                            btn.setDisabled(false);
-                        }
-                    });
+                    .onClick(() => this.submit());
             });
+
+        this.updateTypeDropdown();
+    }
+
+    // Keeps the chosen type, so passing through "11" on the way to "11.01" does not reset "File".
+    private updateTypeDropdown() {
+        const folderOnly = isFolderOnly(this.jdId);
+        this.typeDropdown?.setDisabled(folderOnly);
+        if (this.typeDropdown) this.typeDropdown.selectEl.value = folderOnly ? 'folder' : this.itemType;
+    }
+
+    async submit() {
+        if (this.isCreating) return;
+
+        this.isCreating = true;
+        this.createButton?.setDisabled(true);
+
+        try {
+            await this.handleCreate();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Failed to create JD item.");
+        } finally {
+            this.isCreating = false;
+            this.createButton?.setDisabled(false);
+        }
     }
 
     onClose() {
@@ -110,9 +153,13 @@ export class JDItemModal extends Modal {
             return;
         }
 
-        const vaultRoot = this.app.vault.getRoot();
+        const jdRoot = this.plugin.getJDRoot();
+        if (!jdRoot) {
+            showError(this.plugin.missingRootMessage());
+            return;
+        }
         const areaPrefixRange = getAreaPrefix(parsed.logicalAreaBase);
-        let existingAreaFolder = findAreaFolder(this.app, areaPrefixRange) ?? undefined;
+        let existingAreaFolder = findAreaFolder(jdRoot, areaPrefixRange) ?? undefined;
 
         if (parsed.type === 'area' && /^\d0$/.test(this.jdId.trim()) && existingAreaFolder) {
             parsed = {
@@ -128,7 +175,7 @@ export class JDItemModal extends Modal {
                 showError("Conflict error: this area folder already exists in the vault.");
                 return;
             }
-            await createJDItem(this.app, vaultRoot, areaPrefixRange, this.itemName, 'folder');
+            await createJDItem(this.app, jdRoot, areaPrefixRange, this.itemName, 'folder');
             new Notice(`Created area: ${areaPrefixRange} ${this.itemName}`);
             this.close();
             return;
@@ -183,9 +230,10 @@ export class JDItemModal extends Modal {
                 return;
             }
 
-            await createJDItem(this.app, existingCatFolder, parsed.itemId!, this.itemName, this.itemType);
+            const created = await createJDItem(this.app, existingCatFolder, parsed.itemId!, this.itemName, this.itemType);
             new Notice(`Created item: ${parsed.itemId} ${this.itemName}`);
             this.close();
+            await openIfNote(this.app, created);
         }
     }
 }
@@ -203,6 +251,7 @@ export class MissingParentsModal extends Modal {
     areaName: string = "";
     categoryName: string = "";
     private isCreating = false;
+    private createButton: ButtonComponent | null = null;
 
     constructor(
         app: App, plugin: JohnnyDecimalPlugin, parsed: ParsedJD,
@@ -231,54 +280,67 @@ export class MissingParentsModal extends Modal {
         if (this.missingArea) {
             new Setting(contentEl)
                 .setName(`Area name [${this.areaPrefix}]`)
-                .addText(text => text
-                    .setPlaceholder("Enter area name")
-                    .onChange(value => this.areaName = value.trim()));
+                .addText(text => {
+                    text
+                        .setPlaceholder("Enter area name")
+                        .onChange(value => this.areaName = value.trim());
+                    submitOnEnter(text.inputEl, () => this.submit());
+                    focusLater(text.inputEl);
+                });
         }
 
         if (this.missingCategory) {
             new Setting(contentEl)
                 .setName(`Category name [${this.parsed.categoryPrefix}]`)
-                .addText(text => text
-                    .setPlaceholder("Enter category name")
-                    .onChange(value => this.categoryName = value.trim()));
+                .addText(text => {
+                    text
+                        .setPlaceholder("Enter category name")
+                        .onChange(value => this.categoryName = value.trim());
+                    submitOnEnter(text.inputEl, () => this.submit());
+                    if (!this.missingArea) focusLater(text.inputEl);
+                });
         }
 
         new Setting(contentEl)
             .addButton(btn => {
+                this.createButton = btn;
                 btn
                     .setButtonText("Create all")
                     .setCta()
-                    .onClick(async () => {
-                        if (this.isCreating) return;
-
-                        if (this.missingArea && !this.areaName) {
-                            showError("Validation error: please provide a valid name for the missing area folder.");
-                            return;
-                        }
-                        if (this.missingCategory && !this.categoryName) {
-                            showError("Validation error: please provide a valid name for the missing category folder.");
-                            return;
-                        }
-
-                        this.isCreating = true;
-                        btn.setDisabled(true);
-
-                        try {
-                            await this.createAll();
-                            this.close();
-                        } catch (error) {
-                            showError(error instanceof Error ? error.message : "Failed to create JD folders.");
-                        } finally {
-                            this.isCreating = false;
-                            btn.setDisabled(false);
-                        }
-                    });
+                    .onClick(() => this.submit());
             });
     }
 
-    async createAll() {
-        const root = this.app.vault.getRoot();
+    async submit() {
+        if (this.isCreating) return;
+
+        if (this.missingArea && !this.areaName) {
+            showError("Validation error: please provide a valid name for the missing area folder.");
+            return;
+        }
+        if (this.missingCategory && !this.categoryName) {
+            showError("Validation error: please provide a valid name for the missing category folder.");
+            return;
+        }
+
+        this.isCreating = true;
+        this.createButton?.setDisabled(true);
+
+        try {
+            const created = await this.createAll();
+            this.close();
+            await openIfNote(this.app, created);
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Failed to create JD folders.");
+        } finally {
+            this.isCreating = false;
+            this.createButton?.setDisabled(false);
+        }
+    }
+
+    async createAll(): Promise<TAbstractFile | null> {
+        const root = this.plugin.getJDRoot();
+        if (!root) throw new Error(this.plugin.missingRootMessage());
         let currentArea = this.existingAreaFolder;
         
         if (this.missingArea) {
@@ -290,14 +352,13 @@ export class MissingParentsModal extends Modal {
         }
 
         if (this.parsed.type === 'area') {
-            return; 
+            return null;
         }
 
         let currentCategory: TFolder | null = null;
         
         if (this.parsed.type === 'category' && currentArea) {
-            await createJDItem(this.app, currentArea, this.parsed.categoryPrefix!, this.finalItemName, 'folder');
-            return;
+            return await createJDItem(this.app, currentArea, this.parsed.categoryPrefix!, this.finalItemName, 'folder');
         } else if (this.missingCategory && currentArea) {
             const createdCategory = await createJDItem(this.app, currentArea, this.parsed.categoryPrefix!, this.categoryName, 'folder');
             if (!(createdCategory instanceof TFolder)) {
@@ -309,8 +370,9 @@ export class MissingParentsModal extends Modal {
         }
 
         if (this.parsed.type === 'item' && currentCategory) {
-            await createJDItem(this.app, currentCategory, this.parsed.itemId!, this.finalItemName, this.finalItemType);
+            return await createJDItem(this.app, currentCategory, this.parsed.itemId!, this.finalItemName, this.finalItemType);
         }
+        return null;
     }
 
     onClose() {

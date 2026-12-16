@@ -1,4 +1,5 @@
 import { App, TFolder, TAbstractFile, normalizePath } from "obsidian";
+import { getJDLevel } from "./jdroot";
 
 export interface ParsedJD {
     type: 'area' | 'category' | 'item';
@@ -46,6 +47,26 @@ export function parseJD(jdId: string): ParsedJD | null {
     return null;
 }
 
+/** Areas and categories are always folders; only an item can be a file. */
+export function isFolderOnly(jdId: string): boolean {
+    const parsed = parseJD(jdId);
+    return parsed !== null && parsed.type !== 'item';
+}
+
+// A KeyboardEvent fits this. It is spelled out because keyCode is deprecated there,
+// yet 229 is the only sign that iOS sends for an Enter that confirms IME text.
+export interface KeyPress {
+    key: string;
+    isComposing: boolean;
+    repeat: boolean;
+    keyCode: number;
+}
+
+/** Enter also confirms IME text, and repeats while the key is held. */
+export function isSubmitKey(evt: KeyPress): boolean {
+    return evt.key === 'Enter' && !evt.isComposing && !evt.repeat && evt.keyCode !== 229;
+}
+
 export function getAreaPrefix(logicalAreaBase: number): string {
     const start = logicalAreaBase.toString().padStart(2, '0');
     const end = (logicalAreaBase + 9).toString().padStart(2, '0');
@@ -70,8 +91,7 @@ export function validateVaultName(name: string): string {
     return cleaned;
 }
 
-export function findAreaFolder(app: App, areaPrefix: string): TFolder | null {
-    const root = app.vault.getRoot();
+export function findAreaFolder(root: TFolder, areaPrefix: string): TFolder | null {
     const baseStr = areaPrefix.substring(0, 2); // e.g., "10"
     
     for (const folder of root.children) {
@@ -142,15 +162,29 @@ export function extractJDPrefix(folderName: string): string | null {
     return null;
 }
 
-export function getNextAvailableJD(folder: TFolder): string | null {
+function getNextAreaPrefix(root: TFolder): string | null {
+    let maxBase = 0;
+    for (const child of root.children) {
+        if (!(child instanceof TFolder)) continue;
+        const prefix = extractJDPrefix(child.name);
+        const parsed = prefix ? parseJD(prefix) : null;
+        if (parsed?.type === 'area' && parsed.logicalAreaBase > maxBase) {
+            maxBase = parsed.logicalAreaBase;
+        }
+    }
+    return maxBase < 90 ? getAreaPrefix(maxBase + 10) : null;
+}
+
+export function getNextAvailableJD(folder: TFolder, root: TFolder): string | null {
+    const level = getJDLevel(folder, root);
+    if (!level) return null;
+    if (level === 'root') return getNextAreaPrefix(root);
+
     const prefix = extractJDPrefix(folder.name);
-    if (!prefix) return null;
-    
-    const parsedFolder = parseJD(prefix);
+    const parsedFolder = prefix ? parseJD(prefix) : null;
     if (!parsedFolder) return null;
 
-    const isRoot = folder.parent?.isRoot();
-    if (parsedFolder.type === 'area' && !isRoot) {
+    if (level === 'category') {
         parsedFolder.type = 'category';
         parsedFolder.categoryPrefix = prefix;
     }
