@@ -48,17 +48,18 @@ Instead of "searching" for a file, you "know" exactly where it is based on its n
 ## ✨ Features
 
 - **⚡ Smart Cascading Creation:** Just type your target Item ID (e.g., `11.01`). If Area `10-19` or Category `11` are missing, the plugin intelligently detects it and prompts you to create the entire parent hierarchy in one fluid motion.
-- **🔢 Intelligent ID Suggestions:** Right-click any folder to create a new item inside—the plugin automatically scans the contents and pre-fills the modal with the next available JD number (e.g., if `11.01` exists, it suggests `11.02`).
-- **🖱️ Native Integration & Quick Access:** Access the creator instantly via the left-side Ribbon Icons, the command palette, or simply right-click any folder and select "Create JD Item inside".
-- **👁️ Clean View (Non-Destructive):** Love the organization but hate the numbers? Toggle "Clean View" from the command palette to visually hide the `11.01 ` prefix in Obsidian's File Explorer. Your actual folder names on your hard drive remain untouched.
+- **🔢 Intelligent ID Suggestions:** Right-click a JD folder to create a new item inside—the plugin automatically scans the contents and pre-fills the modal with the next available JD number (e.g., if `11.01` exists, it suggests `11.02`).
+- **🖱️ Native Integration & Quick Access:** Access the creator instantly via the left-side Ribbon Icons, the command palette, or simply right-click a JD folder and select "Create JD Item inside".
+- **👁️ Clean View (Non-Destructive):** Love the organization but hate the numbers? Toggle "Clean View" from the command palette to visually hide the `11.01 ` prefix in Obsidian's File Explorer. Your actual folder names on your hard drive remain untouched. While you rename something, the full number is shown so it is not lost.
 - **🎨 Dynamic Area Formatting:** Prefer Areas to display as a single number (`10 Finance`) instead of a range (`10-19 Finance`)? Change this in settings. The plugin dynamically reformats existing folders visually while preserving standard compliance on disk.
+- **📂 Custom Root Folder:** Keep your areas anywhere in the vault, for example inside `Work/`.
 - **🛡️ Duplicate Prevention:** Built-in safeguards actively scan for existing folders to prevent duplicate numbers.
 
 ## 🚀 Usage
 
 1.  **Left Ribbon Menu**: Click the standard `folder-plus` icon.
 2.  **Command Palette**: Run: `Create new item`.
-3.  **Right Click Context Menu**: Right-click any folder and select "Create JD Item inside".
+3.  **Right Click Context Menu**: Right-click your root folder, an area, or a category and select "Create JD Item inside".
 4.  **Hotkeys**: Assign your own shortcuts in Obsidian's Hotkeys settings if you want keyboard access.
 
 **The Creation Modal:**
@@ -67,10 +68,13 @@ Instead of "searching" for a file, you "know" exactly where it is based on its n
 - **JD Number**: Enter Area, Category, or Item (e.g., `11.01`).
 - **Name**: Enter the human-readable name (e.g., `Tax Returns 2024`).
 
+Press **Enter** to create. A new note opens straight away. Areas and categories are always folders.
+
 _If parent folders are missing, a secondary modal will elegantly ask you to name them so the entire branch is built at once!_
 
 ## ⚙️ Settings
 
+- **Root folder**: The folder that contains your areas. Leave empty to use the vault root.
 - **Clean View**: Visually hides JD prefixes in the Obsidian File Explorer.
 - **Area Naming Style**: Choose between **Range (10-19)** or **Single Number (10)**.
 - **Show Ribbon Icons**: Show/hide quick-action icons in the left sidebar.
@@ -105,6 +109,10 @@ _If parent folders are missing, a secondary modal will elegantly ask you to name
 1. Download `main.js`, `manifest.json`, and `styles.css` from the [Releases](https://github.com/rzrabbi/obsidian-johnny-decimal-manager/releases) page.
 2. Place them inside your vault's `.obsidian/plugins/johnny-decimal-manager/` directory.
 3. Reload Obsidian and enable the plugin.
+
+## 📋 Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## 🤝 Contributing
 
