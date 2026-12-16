@@ -1,5 +1,5 @@
 import { App, Modal, Setting, TAbstractFile, TFile, TFolder, Notice, setIcon, ButtonComponent, DropdownComponent } from "obsidian";
-import { parseJD, ParsedJD, createJDItem, getAreaPrefix, findAreaFolder, findCategoryFolder, findItem, isFolderOnly } from "./utils";
+import { parseJD, ParsedJD, createJDItem, getAreaPrefix, findAreaFolder, findCategoryFolder, findItem, isFolderOnly, isSubmitKey } from "./utils";
 import type JohnnyDecimalPlugin from "./main";
 
 function showError(msg: string) {
@@ -10,8 +10,7 @@ function showError(msg: string) {
 
 function submitOnEnter(input: HTMLInputElement, submit: () => Promise<void>) {
     input.addEventListener('keydown', (evt: KeyboardEvent) => {
-        // Enter also confirms IME text, and repeats while the key is held.
-        if (evt.key !== 'Enter' || evt.isComposing || evt.repeat) return;
+        if (!isSubmitKey(evt)) return;
         evt.preventDefault();
         void submit();
     });
@@ -19,7 +18,7 @@ function submitOnEnter(input: HTMLInputElement, submit: () => Promise<void>) {
 
 function focusLater(input: HTMLInputElement) {
     // After the modal has taken its own focus.
-    activeWindow.setTimeout(() => input.focus(), 0);
+    window.setTimeout(() => input.focus(), 0);
 }
 
 async function openIfNote(app: App, item: TAbstractFile | null) {

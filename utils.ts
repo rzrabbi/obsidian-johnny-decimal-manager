@@ -53,6 +53,20 @@ export function isFolderOnly(jdId: string): boolean {
     return parsed !== null && parsed.type !== 'item';
 }
 
+// A KeyboardEvent fits this. It is spelled out because keyCode is deprecated there,
+// yet 229 is the only sign that iOS sends for an Enter that confirms IME text.
+export interface KeyPress {
+    key: string;
+    isComposing: boolean;
+    repeat: boolean;
+    keyCode: number;
+}
+
+/** Enter also confirms IME text, and repeats while the key is held. */
+export function isSubmitKey(evt: KeyPress): boolean {
+    return evt.key === 'Enter' && !evt.isComposing && !evt.repeat && evt.keyCode !== 229;
+}
+
 export function getAreaPrefix(logicalAreaBase: number): string {
     const start = logicalAreaBase.toString().padStart(2, '0');
     const end = (logicalAreaBase + 9).toString().padStart(2, '0');
